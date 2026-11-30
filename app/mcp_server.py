@@ -13,8 +13,11 @@
 """
 
 import argparse
+import json
+import random
 
 from mcp.server.mcpserver import MCPServer
+from mcp.server.mcpserver.exceptions import ToolError
 
 from app import tools
 
@@ -28,6 +31,54 @@ server = MCPServer(
 server.tool()(tools.search_glossary)
 
 # TODO(宿題・基礎): get_lecture_summary も公開しよう
+
+# 宿題（実装）: 第3回で作った make_quiz を、範囲外の回をはっきり伝える形にして公開する
+TOTAL_LECTURES = 13  # 講座は全13回
+# 範囲外のときの伝え方（比較のために切り替える）
+#   "return"     : メッセージを return で返す
+#   "tool_error" : ToolError を raise する（想定したエラーとしてメッセージがクライアントに届く）
+#   "value_error": ValueError を raise する（想定外のエラー扱い）
+QUIZ_ERROR_STYLE = "return"
+
+
+def _out_of_range(message: str) -> str:
+    if QUIZ_ERROR_STYLE == "tool_error":
+        raise ToolError(message)
+    if QUIZ_ERROR_STYLE == "value_error":
+        raise ValueError(message)
+    return message
+
+
+@server.tool()
+def make_quiz(lecture: int) -> str:
+    """指定した回（1〜13の整数）で扱う用語から1つを選び、確認問題と答えを返す。
+
+    「第2回の内容から確認問題を出して」「クイズを出して」のように、
+    学習の確認のための問題を求められたときに使う。
+    返す JSON の answer は、利用者が答えたあとに示す（問題と同時に答えを見せない）。
+    """
+    glossary = tools.load_glossary()
+    available = "、".join(f"第{n}回" for n in sorted({e["lecture"] for e in glossary}))
+    if not 1 <= lecture <= TOTAL_LECTURES:
+        return _out_of_range(
+            f"第{lecture}回はありません。この講座は第1回〜第{TOTAL_LECTURES}回です。"
+            f"クイズを作れる回: {available}"
+        )
+    candidates = [e for e in glossary if e["lecture"] == lecture]
+    if not candidates:
+        return _out_of_range(
+            f"第{lecture}回の用語は、まだ用語集にありません。クイズを作れる回: {available}"
+        )
+    entry = random.choice(candidates)
+    return json.dumps(
+        {
+            "lecture": lecture,
+            "term": entry["term"],
+            "question": f"「{entry['term']}」の意味は？",
+            "answer": entry["definition"],
+        },
+        ensure_ascii=False,
+    )
 
 
 def main() -> None:
