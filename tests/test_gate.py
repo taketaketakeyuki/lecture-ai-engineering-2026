@@ -94,3 +94,14 @@ def test_regression_cases_are_well_formed():
         assert c["question"].strip()
         assert isinstance(c["expect_lecture"], int) and 1 <= c["expect_lecture"] <= 13
     json.dumps(cases, ensure_ascii=False)
+
+
+def test_cited_pages_rule():
+    """宿題（実装）: 出典に書いたページが、検索で取得したページに含まれるか。"""
+    searched, pages = ["search_materials"], {(2, 51), (2, 52)}
+    assert gate.cited_pages("（第2回・PDF p.51, p.52）") == {(2, 51), (2, 52)}
+    assert gate.cited_pages("（第2回・PDF p.51〜52）") == {(2, 51), (2, 52)}
+    assert gate.check_answer("固定します（第2回・PDF p.52）", searched, [], 2, pages)["cited_pages_retrieved"]
+    assert not gate.check_answer("固定します（第2回・PDF p.99）", searched, [], 2, pages)["cited_pages_retrieved"]
+    assert not gate.check_answer("固定します（第2回・PDF p.52, p.99）", searched, [], 2, pages)["cited_pages_retrieved"]
+    assert not gate.check_answer("固定します。", searched, [], 2, pages)["cited_pages_retrieved"]
